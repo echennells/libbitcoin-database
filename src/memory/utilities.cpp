@@ -41,6 +41,7 @@
     #include <cinttypes>
     #include <cstdio>
     #include <fstream>
+    #include <string>
     #include <sys/stat.h>
     #include <sys/sysmacros.h>
     #include <sys/vfs.h>
@@ -187,6 +188,78 @@ size_t page_size() NOEXCEPT
     return zero;
 }
 
+#if defined(HAVE_LINUX)
+
+using group_path = std::filesystem::path;
+
+// Value of control group file, max if unlimited ("max") or absent.
+static uint64_t group_value(const group_path& file) NOEXCEPT
+{
+    BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+    uint64_t value{};
+    std::ifstream stream{ file };
+    return (stream >> value) ? value : max_uint64;
+    BC_POP_WARNING()
+}
+
+// Bytes charged to the control group.
+static uint64_t group_used(const group_path& group) NOEXCEPT
+{
+    return group_value(group / "memory.current");
+}
+
+// Bytes charged to the control group, excluding (reclaimable) file cache.
+static uint64_t group_held(const group_path& group) NOEXCEPT
+{
+    BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+    uint64_t value{};
+    uint64_t cache{};
+    std::string name{};
+    std::ifstream stream{ group / "memory.stat" };
+    while (stream >> name >> value)
+        if (name == "active_file" || name == "inactive_file")
+            cache = ceilinged_add(cache, value);
+
+    return floored_subtract(group_used(group), cache);
+    BC_POP_WARNING()
+}
+
+// Bound bytes by the remaining limit (v2 memory.max) of the process control
+// group and of each visible ancestor, as any of these can carry the limit.
+static uint64_t group_bound(uint64_t bytes,
+    uint64_t(*charge)(const group_path&) NOEXCEPT=nullptr) NOEXCEPT
+{
+    BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+    static const group_path root{ "/sys/fs/cgroup" };
+    static const auto leaf = []() NOEXCEPT
+    {
+        std::string line{};
+        std::ifstream stream{ "/proc/self/cgroup" };
+        while (std::getline(stream, line))
+            if (line.starts_with("0::/") && line.size() > 4u)
+                return root / line.substr(4);
+
+        return root;
+    }();
+
+    for (auto group = leaf; group.has_relative_path();
+        group = group.parent_path())
+    {
+        const auto limit = group_value(group / "memory.max");
+        if (limit != max_uint64)
+            bytes = std::min(bytes, floored_subtract(limit,
+                is_null(charge) ? zero : charge(group)));
+
+        if (group == root)
+            break;
+    }
+
+    return bytes;
+    BC_POP_WARNING()
+}
+
+#endif // HAVE_LINUX
+
 uint64_t system_memory() NOEXCEPT
 {
     errno = 0;
@@ -195,7 +268,12 @@ uint64_t system_memory() NOEXCEPT
     {
         // Failed page_size also results in zero return.
         const auto size = possible_wide_cast<uint64_t>(page_size());
-        return ceilinged_multiply(to_unsigned(pages), size);
+        const auto bytes = ceilinged_multiply(to_unsigned(pages), size);
+#if defined(HAVE_LINUX)
+        return group_bound(bytes);
+#else
+        return bytes;
+#endif
     }
 
     return zero;
@@ -255,7 +333,12 @@ uint64_t system_free() NOEXCEPT
     {
         // Failed page_size() also results in zero return.
         const auto size = possible_wide_cast<uint64_t>(page_size());
-        return ceilinged_multiply(to_unsigned(pages), size);
+        const auto bytes = ceilinged_multiply(to_unsigned(pages), size);
+#if defined(HAVE_LINUX)
+        return group_bound(bytes, group_used);
+#else
+        return bytes;
+#endif
     }
 #endif
 
@@ -290,7 +373,8 @@ uint64_t system_available() NOEXCEPT
                 &kilobytes) == 1)
             {
                 std::fclose(file);
-                return ceilinged_multiply<uint64_t>(kilobytes, 1024u);
+                return group_bound(ceilinged_multiply<uint64_t>(kilobytes,
+                    1024u), group_held);
             }
         }
 

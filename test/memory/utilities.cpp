@@ -44,6 +44,21 @@ BC_AUTO_TEST_CASE(memory_utilities__process_processor__always__not_negative)
     BC_REQUIRE_GE(process_processor(), 0.0);
 }
 
+#if defined(HAVE_LINUX)
+// Vacuous unless run in a container with a memory limit (e.g. --memory=2g).
+BC_AUTO_TEST_CASE(memory_utilities__system_memory__control_group_limit__bounded)
+{
+    uint64_t limit{};
+    std::ifstream stream{ "/sys/fs/cgroup/memory.max" };
+    if (stream >> limit)
+    {
+        BC_REQUIRE_GE(limit, system_memory());
+        BC_REQUIRE_GE(limit, system_available());
+        BC_REQUIRE_GE(limit, system_free());
+    }
+}
+#endif
+
 #if defined(HAVE_WINDOWS) || defined(HAVE_LINUX) || defined(HAVE_APPLE)
 BC_AUTO_TEST_CASE(memory_utilities__process_virtual__always__nonzero)
 {
