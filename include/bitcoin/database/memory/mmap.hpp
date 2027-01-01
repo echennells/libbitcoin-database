@@ -212,20 +212,6 @@ protected:
         return offset * widths.at(Column);
     }
 
-    static constexpr size_t backed() NOEXCEPT
-    {
-        size_t column{};
-        while (is_zero(widths.at(column)))
-            ++column;
-
-        return column;
-    }
-
-    static constexpr size_t logical_rows(size_t bytes) NOEXCEPT
-    {
-        return bytes / widths.at(backed());
-    }
-
     static constexpr size_t to_rows(uint64_t bytes) NOEXCEPT
     {
         using namespace system;

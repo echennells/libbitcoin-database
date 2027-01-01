@@ -19,6 +19,7 @@
 #ifndef LIBBITCOIN_DATABASE_MEMORY_MMAP_STORAGE_IPP
 #define LIBBITCOIN_DATABASE_MEMORY_MMAP_STORAGE_IPP
 
+#include <algorithm>
 #include <filesystem>
 #include <mutex>
 #include <shared_mutex>
@@ -78,14 +79,24 @@ code CLASS::open() NOEXCEPT
             filenames_.at(index), random_, access_))
             return ec;
 
-    // logical_ is the shared row count, derived from the backed column size.
-    size_t bytes{};
-    if (const auto ec = file::size_ex(bytes, opened_.at(backed())))
-        return ec;
+    // logical_ is the shared row count, derived from the least column size.
+    // Columns are extended in turn, so a hard stop can leave them uneven.
+    auto rows = max_size_t;
+    for (size_t index{}; index < columns; ++index)
+    {
+        if (is_zero(widths.at(index)))
+            continue;
+
+        size_t bytes{};
+        if (const auto ec = file::size_ex(bytes, opened_.at(index)))
+            return ec;
+
+        rows = std::min(rows, bytes / widths.at(index));
+    }
 
     // The file as opened is its own provisioning (extent tracks the file).
-    logical_.store(logical_rows(bytes));
-    file_.store(logical_rows(bytes));
+    logical_.store(rows);
+    file_.store(rows);
     return error::success;
 }
 

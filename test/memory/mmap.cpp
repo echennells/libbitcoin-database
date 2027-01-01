@@ -60,6 +60,45 @@ BC_AUTO_TEST_CASE(mmap__open__no_file__false)
     BC_REQUIRE(!instance.get_fault());
 }
 
+BC_AUTO_TEST_CASE(mmap__open__first_column_extended__least_rows)
+{
+    // Two columns, widths 1 and 3, stopped between extension of each.
+    using storage_t = database::mmap<1, 3>;
+    const std::string file = TEST_PATH;
+    const storage_t::paths files{ file + "_0", file + "_1" };
+    BC_REQUIRE(test::create(files.at(0), "abc"));
+    BC_REQUIRE(test::create(files.at(1), "aaabbb"));
+
+    storage_t instance(files, { 1, 50 }, false);
+    BC_REQUIRE(!instance.open());
+    BC_REQUIRE_EQUAL(instance.size(), 2u);
+    BC_REQUIRE(!instance.load());
+    BC_REQUIRE(!instance.unload());
+    BC_REQUIRE(!instance.close());
+    BC_REQUIRE(!instance.get_fault());
+    BC_REQUIRE_EQUAL(test::size(files.at(0)), 2u);
+    BC_REQUIRE_EQUAL(test::size(files.at(1)), 6u);
+}
+
+BC_AUTO_TEST_CASE(mmap__open__last_column_extended__least_rows)
+{
+    using storage_t = database::mmap<1, 3>;
+    const std::string file = TEST_PATH;
+    const storage_t::paths files{ file + "_0", file + "_1" };
+    BC_REQUIRE(test::create(files.at(0), "ab"));
+    BC_REQUIRE(test::create(files.at(1), "aaabbbccc"));
+
+    storage_t instance(files, { 1, 50 }, false);
+    BC_REQUIRE(!instance.open());
+    BC_REQUIRE_EQUAL(instance.size(), 2u);
+    BC_REQUIRE(!instance.load());
+    BC_REQUIRE(!instance.unload());
+    BC_REQUIRE(!instance.close());
+    BC_REQUIRE(!instance.get_fault());
+    BC_REQUIRE_EQUAL(test::size(files.at(0)), 2u);
+    BC_REQUIRE_EQUAL(test::size(files.at(1)), 6u);
+}
+
 BC_AUTO_TEST_CASE(mmap__close__open__true)
 {
     const std::string file = TEST_PATH;
