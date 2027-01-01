@@ -28,7 +28,8 @@ namespace database {
 /// The byte size of system pages, zero if failed.
 BCD_API size_t page_size() NOEXCEPT;
 
-/// The bytes of physical memory, zero if failed.
+/// The bytes of physical memory, zero if failed. On linux this, and its free
+/// and available bytes, are bounded by control group (v2) memory.max.
 BCD_API uint64_t system_memory() NOEXCEPT;
 
 /// The bytes of installed physical memory, zero if failed.
