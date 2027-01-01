@@ -223,6 +223,126 @@ BC_AUTO_TEST_CASE(store__restore__snapshot__success_unlocks)
     BC_REQUIRE(!test::exists(instance.process_lock_file()));
 }
 
+BC_AUTO_TEST_CASE(store__restore__zeroed_header_head__restore_table)
+{
+    settings configuration{ test::database_settings() };
+    configuration.path = TEST_DIRECTORY;
+    const auto head = configuration.path / schema::dir::primary / (std::string{ schema::archive::header } + schema::ext::head);
+
+    store<database::mmap> instance{ configuration };
+    query<store<database::mmap>> query_{ instance };
+    BC_REQUIRE(!instance.create(test::events));
+    BC_REQUIRE(query_.initialize(test::genesis));
+    BC_REQUIRE(query_.set(test::block1, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_candidate(query_.to_header(test::block1.hash())));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!instance.snapshot(test::events));
+    BC_REQUIRE(!instance.close(test::events));
+
+    const auto size = test::size(head);
+    BC_REQUIRE(is_nonzero(size));
+    BC_REQUIRE(test::create(head, std::string(size, '\0')));
+    BC_REQUIRE(test::create(test::flush_lock_file(configuration.path)));
+    BC_REQUIRE_EQUAL(instance.restore(test::events), error::restore_table);
+    BC_REQUIRE(test::exists(test::flush_lock_file(configuration.path)));
+}
+
+BC_AUTO_TEST_CASE(store__restore__zeroed_candidate_head__restore_table)
+{
+    settings configuration{ test::database_settings() };
+    configuration.path = TEST_DIRECTORY;
+    const auto head = configuration.path / schema::dir::primary / (std::string{ schema::indexes::candidate } + schema::ext::head);
+
+    store<database::mmap> instance{ configuration };
+    query<store<database::mmap>> query_{ instance };
+    BC_REQUIRE(!instance.create(test::events));
+    BC_REQUIRE(query_.initialize(test::genesis));
+    BC_REQUIRE(query_.set(test::block1, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_candidate(query_.to_header(test::block1.hash())));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!instance.snapshot(test::events));
+    BC_REQUIRE(!instance.close(test::events));
+
+    const auto size = test::size(head);
+    BC_REQUIRE(is_nonzero(size));
+    BC_REQUIRE(test::create(head, std::string(size, '\0')));
+    BC_REQUIRE(test::create(test::flush_lock_file(configuration.path)));
+    BC_REQUIRE_EQUAL(instance.restore(test::events), error::restore_table);
+    BC_REQUIRE(test::exists(test::flush_lock_file(configuration.path)));
+}
+
+BC_AUTO_TEST_CASE(store__restore__zeroed_confirmed_head__restore_table)
+{
+    settings configuration{ test::database_settings() };
+    configuration.path = TEST_DIRECTORY;
+    const auto head = configuration.path / schema::dir::primary / (std::string{ schema::indexes::confirmed } + schema::ext::head);
+
+    store<database::mmap> instance{ configuration };
+    query<store<database::mmap>> query_{ instance };
+    BC_REQUIRE(!instance.create(test::events));
+    BC_REQUIRE(query_.initialize(test::genesis));
+    BC_REQUIRE(query_.set(test::block1, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_candidate(query_.to_header(test::block1.hash())));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!instance.snapshot(test::events));
+    BC_REQUIRE(!instance.close(test::events));
+
+    const auto size = test::size(head);
+    BC_REQUIRE(is_nonzero(size));
+    BC_REQUIRE(test::create(head, std::string(size, '\0')));
+    BC_REQUIRE(test::create(test::flush_lock_file(configuration.path)));
+    BC_REQUIRE_EQUAL(instance.restore(test::events), error::restore_table);
+    BC_REQUIRE(test::exists(test::flush_lock_file(configuration.path)));
+}
+
+BC_AUTO_TEST_CASE(store__restore__empty_candidate_head__restore_table)
+{
+    settings configuration{ test::database_settings() };
+    configuration.path = TEST_DIRECTORY;
+    const auto head = configuration.path / schema::dir::primary / (std::string{ schema::indexes::candidate } + schema::ext::head);
+
+    store<database::mmap> instance{ configuration };
+    query<store<database::mmap>> query_{ instance };
+    BC_REQUIRE(!instance.create(test::events));
+    BC_REQUIRE(query_.initialize(test::genesis));
+    BC_REQUIRE(query_.set(test::block1, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_candidate(query_.to_header(test::block1.hash())));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!instance.snapshot(test::events));
+    BC_REQUIRE(!instance.close(test::events));
+
+    const auto size = test::size(head);
+    BC_REQUIRE(is_nonzero(size));
+    BC_REQUIRE(test::create(head, std::string(zero, '\0')));
+    BC_REQUIRE(test::create(test::flush_lock_file(configuration.path)));
+    BC_REQUIRE_EQUAL(instance.restore(test::events), error::restore_table);
+    BC_REQUIRE(test::exists(test::flush_lock_file(configuration.path)));
+}
+
+BC_AUTO_TEST_CASE(store__restore__empty_confirmed_head__restore_table)
+{
+    settings configuration{ test::database_settings() };
+    configuration.path = TEST_DIRECTORY;
+    const auto head = configuration.path / schema::dir::primary / (std::string{ schema::indexes::confirmed } + schema::ext::head);
+
+    store<database::mmap> instance{ configuration };
+    query<store<database::mmap>> query_{ instance };
+    BC_REQUIRE(!instance.create(test::events));
+    BC_REQUIRE(query_.initialize(test::genesis));
+    BC_REQUIRE(query_.set(test::block1, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_candidate(query_.to_header(test::block1.hash())));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!instance.snapshot(test::events));
+    BC_REQUIRE(!instance.close(test::events));
+
+    const auto size = test::size(head);
+    BC_REQUIRE(is_nonzero(size));
+    BC_REQUIRE(test::create(head, std::string(zero, '\0')));
+    BC_REQUIRE(test::create(test::flush_lock_file(configuration.path)));
+    BC_REQUIRE_EQUAL(instance.restore(test::events), error::restore_table);
+    BC_REQUIRE(test::exists(test::flush_lock_file(configuration.path)));
+}
+
 BC_AUTO_TEST_CASE(store__restore__secondary_remnant__deleted)
 {
     settings configuration{ test::database_settings() };
