@@ -159,6 +159,20 @@ code CLASS::restore(const event_handler& handler) NOEXCEPT
         }
     };
 
+    // Height index top must link the header of its height, and an index is empty
+    // only if there are no headers, otherwise the snapshot heads are corrupt.
+    const auto linked = [this](code& ec, const auto& index) NOEXCEPT
+    {
+        if (!ec)
+        {
+            const size_t count = index.count();
+            table::header::get_height top{};
+            if (is_zero(count) ? !is_zero(header.count()) :
+                !header.get(index.top(), top) || (top.height != sub1(count)))
+                ec = error::restore_table;
+        }
+    };
+
     // Pool and rig heads are not in the snapshot.
     create(ec, pool_head_, table_t::pool_head);
     create(ec, spends_head_, table_t::spends_head);
@@ -187,7 +201,9 @@ code CLASS::restore(const event_handler& handler) NOEXCEPT
         restore(ec, txs, table_t::txs_table);
 
         restore(ec, candidate, table_t::candidate_table);
+        linked(ec, candidate);
         restore(ec, confirmed, table_t::confirmed_table);
+        linked(ec, confirmed);
         restore(ec, strong, table_t::strong_table);
         restore(ec, scan, table_t::scan_table);
         restore(ec, scan_prefix, table_t::scan_prefix_table);
