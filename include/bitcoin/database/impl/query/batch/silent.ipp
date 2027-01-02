@@ -641,8 +641,9 @@ code CLASS::compute_silents(const stopper& cancel, bool& used_gpu,
         return ec;
     };
 
+    // Read full within transactor scope, as a waiting reload clears it.
     if (fk.is_terminal() || pk.is_terminal())
-        return abandon(error::integrity);
+        return abandon(is_full() ? error::disk_full : error::integrity);
 
     // Guard against remap (required for nomaps::put(fk)).
     auto guard = store_.scan.guard();
